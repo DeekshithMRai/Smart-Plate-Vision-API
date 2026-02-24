@@ -5,8 +5,9 @@ import numpy as np
 import pytesseract
 from datetime import datetime
 import os
-from flask import Flask, request, jsonify, render_template, send_from_directory
+from flask import Flask, request, jsonify, render_template, send_from_directory, Response
 import requests
+import re
 
 # Set the path for Tesseract OCR
 pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
@@ -123,8 +124,12 @@ def process_video(file_path):
                 try:
                     text = pytesseract.image_to_string(gray).strip()
                     text = text.replace(' ', '')  # Remove spaces
-                    
-                    if text and text not in processed_numbers:
+
+                    # Validate the extracted text
+                    if is_valid_indian_number_plate(text) and text not in processed_numbers:
+                        if is_plate_in_file(text):
+                            continue
+
                         current_datetime = datetime.now()
                         if text in recent_detections:
                             last_detected = recent_detections[text]
@@ -133,20 +138,25 @@ def process_video(file_path):
 
                         processed_numbers.add(text)
                         recent_detections[text] = current_datetime
-                        
+
                         with open("car_plate_data.txt", "a") as file:
                             file.write(f"{text}\t{current_datetime.date()}\t{current_datetime.time()}\n")
 
                         cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 1)
-                        cv2.imshow('crop', crop)
                 except Exception as e:
                     print(f"OCR Error: {e}")
 
         cv2.polylines(frame, [np.array(area, np.int32)], True, (255, 0, 0), 2)
-        cv2.imshow("RGB", frame)
-        
-        if cv2.waitKey(1) & 0xFF == 27:
-            break
+        # cv2.imshow("RGB", frame)  # Commented out to avoid GUI-related errors
+
+        # Removed cv2.waitKey to avoid GUI-related errors
+
+        # Stream the processed video frame
+        ret, buffer = cv2.imencode(".jpg", frame)
+        frame = buffer.tobytes()
+
+        yield (b"--frame\r\n"
+               b"Content-Type: image/jpeg\r\n\r\n" + frame + b"\r\n")
 
     cap.release()
     cv2.destroyAllWindows()
@@ -159,9 +169,28 @@ def get_vehicle_details(number_plate):
     response = requests.post(url, json=payload, headers=headers)
     return response.json() if response.status_code == 200 else {"error": "Vehicle not found"}
 
+@app.route('/video_feed')
+def video_feed():
+    return Response(process_video("uploaded_video.mp4"), mimetype='multipart/x-mixed-replace; boundary=frame')
+
 @app.route('/<path:path>')
 def static_files(path):
     return send_from_directory('', path)
+
+# Define a regex pattern for Indian number plates
+INDIAN_NUMBER_PLATE_REGEX = r'^[A-Z]{2}\d{2}[A-Z]{1,2}\d{4}$'
+
+# Function to validate Indian number plates
+def is_valid_indian_number_plate(text):
+    return re.match(INDIAN_NUMBER_PLATE_REGEX, text) is not None
+
+# Function to check if a number plate already exists in the file
+def is_plate_in_file(plate, file_path="car_plate_data.txt"):
+    with open(file_path, "r") as file:
+        for line in file:
+            if plate in line:
+                return True
+    return False
 
 if __name__ == "__main__":
     from app.api import api_bp  # Import the API blueprint

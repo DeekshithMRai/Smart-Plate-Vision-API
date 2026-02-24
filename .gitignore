@@ -1,0 +1,43 @@
+# Python-related
+*.pyc
+*.pyo
+__pycache__/
+
+# Virtual environment
+.env/
+venv/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Logs
+*.log
+*.txt
+
+# Uploaded videos
+uploaded_videos/
+
+# Cache
+*.cache
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Model weights
+*.pt
+*.h5
+*.onnx
+
+# Environment files
+.env
+*.env
+
+# Flask-related
+instance/
+*.sqlite3
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
